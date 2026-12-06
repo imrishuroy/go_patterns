@@ -15,6 +15,7 @@ type job struct {
 
 type result struct {
 	jobID  int
+	input  int
 	output int
 	worker int
 }
@@ -43,6 +44,7 @@ func main() {
 				time.Sleep(time.Duration(rand.Intn(80)+20) * time.Millisecond)
 				results <- result{
 					jobID:  j.id,
+					input:  j.input,
 					output: j.input * j.input,
 					worker: workerID,
 				}
@@ -71,7 +73,7 @@ func main() {
 	jobsPerWorker := make(map[int]int)
 	for r := range results {
 		fmt.Printf("  job %2d: input=%-3d  output=%-6d  worker=%d\n",
-			r.jobID, r.jobID+1, r.output, r.worker)
+			r.jobID, r.input, r.output, r.worker)
 		jobsPerWorker[r.worker]++
 	}
 

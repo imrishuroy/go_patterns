@@ -94,9 +94,34 @@ Under load, spawning one goroutine per job can create thousands of goroutines, l
 
 ## When to use
 
-- Processing a large batch of jobs (images, files, DB records).
-- Limiting concurrent outbound requests (HTTP calls, emails).
-- Any producer/consumer pattern where unbounded goroutines are unsafe.
+- **Rate-limiting goroutines.** When you need to cap the number of concurrently running goroutines to avoid overwhelming memory, CPU, or database connections.
+- **Batch processing.** Processing a queue of independent but resource-intensive tasks: image resizing, file parsing, record transforms.
+- **Parallel I/O or network calls.** Fetching from multiple URLs, calling external APIs, or reading many files concurrently -- while keeping simultaneous connections bounded.
+- **Controlled concurrency in server applications.** Prevents resource exhaustion in high-throughput services by capping the number of tasks handled at once instead of spawning a goroutine per request.
+- **CPU-bound or long-running workloads.** Data transformations, encryption, or simulations where you want to keep CPU cores saturated without over-subscribing.
+- **Background job queues.** Email sending, message processing, or any queue-drain loop where tasks arrive continuously and you want steady, bounded throughput.
+
+---
+
+## Alternatives
+
+- **Semaphore.** Use a buffered channel as a counting semaphore when you want to limit concurrency without a persistent goroutine pool. Workers are created per-job and block on `sem <- struct{}{}` before doing work. Simpler for cases where jobs arrive rarely or sporadically. See `concurrency/synchronization/semaphore/`.
+
+- **`errgroup` with `SetLimit`.** `golang.org/x/sync/errgroup` supports `g.SetLimit(n)` to cap concurrent goroutines and `g.Go(fn)` to submit work. It automatically propagates the first error and cancels a shared context. Best when you need error handling and cancellation built in and don't need an explicit results channel.
+
+```go
+g, ctx := errgroup.WithContext(ctx)
+g.SetLimit(10) // at most 10 goroutines running at once
+for _, url := range urls {
+    url := url
+    g.Go(func() error {
+        return fetch(ctx, url)
+    })
+}
+if err := g.Wait(); err != nil {
+    log.Fatal(err)
+}
+```
 
 ---
 

@@ -64,6 +64,21 @@ go run -race .
 | Incrementing counters               | Producer/consumer pipelines        |
 | Reading/writing maps                | Fan-in, fan-out patterns           |
 
+### Channel as a custom mutex (binary semaphore)
+
+You can also implement a lightweight mutex using a buffered channel of capacity 1. This is useful when you need a lock that can be acquired and released by **different goroutines** (which `sync.Mutex` does not allow):
+
+```go
+mu := make(chan struct{}, 1)
+mu <- struct{}{}   // lock
+
+// critical section
+
+<-mu               // unlock
+```
+
+For most cases, `sync.Mutex` is simpler and more efficient. Use a channel-based lock only when you need the cross-goroutine release behaviour.
+
 ---
 
 ## Rate limiting with a token bucket
@@ -86,9 +101,10 @@ flowchart LR
 
 ## When to use
 
-- Protecting a counter, map, or struct from concurrent reads and writes.
-- Short critical sections where channel overhead is unnecessary.
-- Building higher-level primitives like a rate limiter or semaphore.
+- **Shared resource protection.** Protecting a counter, map, or struct from concurrent reads and writes. Without a mutex, concurrent access causes a data race.
+- **Critical section management.** Any block of code that must run atomically -- read-modify-write, check-then-act -- should be wrapped in a mutex to serialize access across goroutines.
+- **Building higher-level primitives.** A mutex is the foundation for rate limiters, semaphores, and other synchronization tools.
+- **Deadlock prevention through consistent ordering.** When multiple locks are needed, always acquire them in the same order across all goroutines. A mutex enforces that only one goroutine holds the lock at a time, eliminating the race that leads to deadlock.
 
 ---
 

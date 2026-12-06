@@ -74,7 +74,15 @@ flowchart LR
     style SF fill:#f0f4ff,stroke:#6366f1
 ```
 
-After the first call returns, the entry is removed from the map. The next call will execute the function again. For persistent caching, combine Singleflight with a cache layer:
+After the first call returns, the entry is removed from the map. The next call will execute the function again. For persistent caching, combine Singleflight with a cache layer.
+
+**Important:** Singleflight only coalesces calls that share the **same key**. Calls for different keys always run concurrently and never block each other. It is not a global lock.
+
+```
+group.Do("user:42", fn)   -- coalesced with other "user:42" calls
+group.Do("user:99", fn)   -- runs independently, never waits for "user:42"
+```
+
 
 ```go
 val, ok := cache.Get(key)
@@ -94,10 +102,11 @@ return val, err
 
 ## When to use
 
-- Database reads for the same record under high concurrency.
-- Cache stampede prevention: many goroutines miss the cache for the same key.
-- Expensive computations frequently requested with the same input.
-- API calls where duplicate requests are costly or rate-limited.
+- **Cache stampede prevention.** When a cache entry expires, many goroutines simultaneously miss and would all hit the database. Singleflight collapses them into one call.
+- **Deduplicating expensive calls.** Concurrent requests for the same user ID, the same file, or the same computation share one execution instead of each running independently.
+- **Reducing load on backends.** Protects databases, APIs, and downstream services from duplicate concurrent traffic for identical keys.
+- **HTTP handlers for the same resource.** When `/users/42` is hit by many concurrent requests and the lookup is expensive, singleflight ensures only one goroutine performs the lookup while the rest wait and share its result.
+- **Expensive computations with the same input.** Any pure function that is costly and frequently called with the same arguments benefits from deduplication.
 
 ---
 
@@ -111,6 +120,24 @@ return val, err
 
 ---
 
+## Comparison with related patterns
+
+| | Singleflight | Mutex | sync.Once | Cache (TTL) |
+|--|--|--|--|--|
+| **Scope** | Per key | Global critical section | Global, one time | Per key, persistent |
+| **Concurrent keys** | Run in parallel | Serialized regardless of key | N/A | Run in parallel |
+| **Duration** | Until in-flight call completes | Until Unlock | Forever | Until TTL expires |
+| **Repeated calls** | Each new call after completion runs fresh | Every call enters the lock | Skipped after first | Served from cache until expiry |
+| **Best for** | Deduplicating concurrent identical requests | Protecting shared mutable state | One-time initialization | Avoiding repeated work over time |
+
+**vs Mutex:** A mutex serializes all callers into the critical section one at a time, regardless of what key they are operating on. Singleflight only coalesces callers that share the same key -- callers with different keys run concurrently.
+
+**vs sync.Once:** `sync.Once` guarantees a function runs exactly once for the entire lifetime of the program. Singleflight has no such permanence: once the in-flight call for a key completes, the next call for that same key triggers a fresh execution.
+
+**vs Caching:** A cache avoids repeated work **across time** by storing results. Singleflight avoids redundant concurrent work **at a single point in time**. They solve different problems and are often combined: singleflight protects the cache-population step so that on a cache miss, only one goroutine refetches the value while the rest wait, then all read from the cache.
+
+---
+
 ## Production alternative
 
 `golang.org/x/sync/singleflight` provides a production-ready `Group` with extra features (`Forget`, `DoChan`). The implementation in `main.go` shows the same logic without external dependencies, so you can understand what is happening under the hood.
@@ -120,5 +147,13 @@ return val, err
 ## How to run
 
 ```bash
+# General example (custom Group implementation, sequential vs concurrent)
 go run ./concurrency/synchronization/singleflight/
+
+# Cache stampede with simulated in-memory cache (no Redis needed)
+go run ./concurrency/synchronization/singleflight/cache_stampede/
+
+# Cache stampede with real Redis (requires Redis running on localhost:6379)
+#   docker run -p 6379:6379 redis:alpine
+go run ./concurrency/synchronization/singleflight/redis_cache/
 ```

@@ -10,6 +10,24 @@ Think of it as N parking spots. When all spots are taken, newcomers wait in line
 
 ## How it works
 
+**Lifecycle of a single goroutine:**
+
+```mermaid
+flowchart LR
+    A([Start Task]) --> B[Acquire Semaphore\nsem <- struct{}]
+    B --> C{Slot\navailable?}
+    C -->|Yes| D[Do Work]
+    C -->|No, BLOCKED| B
+    D --> E[Release Semaphore\n<-sem]
+    E --> F([Done])
+
+    style B fill:#fef3c7,stroke:#d97706
+    style D fill:#dcfce7,stroke:#16a34a
+    style E fill:#f0f4ff,stroke:#6366f1
+```
+
+**How N goroutines interact with the semaphore:**
+
 ```mermaid
 flowchart TD
     G1[Goroutine 1] -->|acquire| Sem
@@ -106,10 +124,11 @@ func (s *Semaphore) AcquireCtx(ctx context.Context) error {
 
 ## When to use
 
-- Limiting concurrent outbound HTTP connections to avoid overwhelming a downstream service.
-- Controlling how many goroutines access a database at once.
-- Bounding CPU-intensive operations (image encoding, compression).
-- Any resource that cannot safely handle more than N concurrent users.
+- **Limiting concurrent operations.** Restrict the number of simultaneous DB queries, HTTP requests, or file reads so the target resource is not overloaded.
+- **Rate-limiting external services.** Prevent hammering an external API or service that has its own concurrency or rate limits.
+- **Managing resource-intensive tasks.** When each task consumes significant CPU, memory, or network, running too many in parallel degrades overall performance. A semaphore caps the active count.
+- **Avoiding system overload.** Applications that spawn many background jobs benefit from a semaphore that keeps active goroutines within a safe bound.
+- **Controlling access to shared resource pools.** Limit access to a pool of open connections, file descriptors, or memory buffers without full locking.
 
 ---
 

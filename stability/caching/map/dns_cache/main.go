@@ -42,19 +42,21 @@ func (c *DNSCache) Lookup(host string) string {
 		return ip
 	}
 
-	// Slow path: resolve and store under exclusive write lock.
+	// Slow path: every goroutine that reaches here pays the resolution cost,
+	// so count the miss before resolving, not after the write lock is taken.
+	// Under high concurrency multiple goroutines may resolve the same host in
+	// parallel; only the first writer wins the lock and stores the result.
+	c.misses.Add(1)
 	resolvedIP := resolve(host)
 	c.mu.Lock()
-	// Check again after acquiring the write lock: another goroutine may have
-	// resolved the same host while we were waiting for the lock.
+	// Second check under the write lock: another goroutine may have stored the
+	// result while we were resolving.
 	if existing, ok := c.data[host]; ok {
 		c.mu.Unlock()
-		c.hits.Add(1)
 		return existing
 	}
 	c.data[host] = resolvedIP
 	c.mu.Unlock()
-	c.misses.Add(1)
 	return resolvedIP
 }
 

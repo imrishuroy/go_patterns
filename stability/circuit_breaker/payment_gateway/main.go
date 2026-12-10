@@ -81,10 +81,14 @@ func (cb *CircuitBreaker) Call(f func() error) error {
 	return nil
 }
 
+// IsOpen returns true whenever the circuit is not fully closed.
+// StateOpen means the cool-down is in effect; StateHalfOpen means one probe
+// call was allowed through but the circuit has not yet confirmed recovery.
+// A health-check endpoint should report degraded for both states.
 func (cb *CircuitBreaker) IsOpen() bool {
 	cb.mu.Lock()
 	defer cb.mu.Unlock()
-	return cb.state == StateOpen && time.Now().Before(cb.openUntil)
+	return cb.state == StateOpen || cb.state == StateHalfOpen
 }
 
 // --- Payment domain ---

@@ -53,8 +53,8 @@ func RetryConnect(ctx context.Context, dsn string, maxRetries int, delay time.Du
 			return conn, nil
 		}
 
-		if attempt > maxRetries {
-			return nil, fmt.Errorf("gave up after %d attempts: %w", maxRetries, err)
+		if attempt >= maxRetries {
+			return nil, fmt.Errorf("gave up after %d attempts: %w", attempt, err)
 		}
 
 		log.Printf("connect attempt %d/%d failed: %v; retrying in %v",

@@ -14,7 +14,7 @@ type Item struct {
 }
 
 func (item Item) Expired() bool {
-	return time.Now().UnixNano() > item.Expiration
+	return time.Now().UnixNano() >= item.Expiration
 }
 
 // AutoCleanupCache stores values with per-entry TTLs and runs a background

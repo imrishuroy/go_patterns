@@ -38,7 +38,7 @@ func get(client *http.Client, url string, timeout time.Duration) (string, error)
 
 	resp, err := client.Do(req)
 	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if errors.Is(err, context.DeadlineExceeded) {
 			return "", fmt.Errorf("deadline exceeded after %v", timeout)
 		}
 		return "", err
